@@ -1,0 +1,17 @@
+{
+  "name": "ps-phone-browser-proxy",
+  "version": "0.1.0",
+  "description": "External reverse proxy for the ps_phone browser",
+  "main": "src/index.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=16"
+  },
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0-rc.12",
+    "redis": "^4.6.12"
+  }
+}
