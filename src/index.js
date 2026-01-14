@@ -45,7 +45,9 @@ const normalizePublicUrl = (value) => {
 };
 
 const hashUrl = (value) =>
-  createHash("sha1").update(String(value ?? "")).digest("hex");
+  createHash("sha1")
+    .update(String(value ?? ""))
+    .digest("hex");
 
 const isPrivateIpv4 = (host) => {
   if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return false;
@@ -73,7 +75,9 @@ const isPrivateIpv6 = (host) => {
 };
 
 const isBlockedHost = (host) => {
-  const normalized = String(host ?? "").trim().toLowerCase();
+  const normalized = String(host ?? "")
+    .trim()
+    .toLowerCase();
   if (!normalized) return true;
   if (normalized === "localhost") return true;
   if (normalized.endsWith(".localhost") || normalized.endsWith(".local")) {
@@ -98,7 +102,9 @@ const decodeBase64Url = (token) => {
       .replace(/_/g, "/");
     if (!normalized) return null;
     const padLength = normalized.length % 4;
-    const padded = padLength ? normalized + "=".repeat(4 - padLength) : normalized;
+    const padded = padLength
+      ? normalized + "=".repeat(4 - padLength)
+      : normalized;
     return Buffer.from(padded, "base64").toString("utf8");
   } catch {
     return null;
@@ -110,7 +116,9 @@ class ProxyConfig {
       process.env.PHONE_BROWSER_PROXY_PORT ?? process.env.PORT,
       8787
     );
-    this.basePath = normalizeBasePath(process.env.PHONE_BROWSER_PROXY_BASE_PATH);
+    this.basePath = normalizeBasePath(
+      process.env.PHONE_BROWSER_PROXY_BASE_PATH
+    );
     this.publicUrl = normalizePublicUrl(
       process.env.PHONE_BROWSER_PROXY_PUBLIC_URL
     );
@@ -120,11 +128,11 @@ class ProxyConfig {
     );
     this.maxHtmlBytes = toNumber(
       process.env.PHONE_BROWSER_PROXY_HTML_MAX_BYTES,
-      1200000
+      12000000
     );
     this.maxResourceBytes = toNumber(
       process.env.PHONE_BROWSER_PROXY_RESOURCE_MAX_BYTES,
-      12000000
+      120000000
     );
     this.maxBodyBytes = toNumber(
       process.env.PHONE_BROWSER_PROXY_BODY_MAX_BYTES,
@@ -144,10 +152,7 @@ class ProxyConfig {
       process.env.PHONE_BROWSER_PROXY_COOKIE_TTL,
       1800
     );
-    this.cookieMax = toNumber(
-      process.env.PHONE_BROWSER_PROXY_COOKIE_MAX,
-      200
-    );
+    this.cookieMax = toNumber(process.env.PHONE_BROWSER_PROXY_COOKIE_MAX, 200);
     this.memoryCacheMax = toNumber(
       process.env.PHONE_BROWSER_PROXY_MEMORY_CACHE_MAX,
       200
@@ -333,7 +338,11 @@ class CookieJar {
         if (domain.startsWith(".")) domain = domain.slice(1);
         if (
           domain &&
-          this.isCookieDomainMatch(baseUrl.hostname.toLowerCase(), domain, false)
+          this.isCookieDomainMatch(
+            baseUrl.hostname.toLowerCase(),
+            domain,
+            false
+          )
         ) {
           entry.domain = domain;
           entry.hostOnly = false;
@@ -370,7 +379,9 @@ class CookieJar {
   }
 
   sanitizeToken(value) {
-    return String(value ?? "").replace(/[;\r\n]/g, "").trim();
+    return String(value ?? "")
+      .replace(/[;\r\n]/g, "")
+      .trim();
   }
 
   prune(entries, now = Date.now()) {
@@ -467,9 +478,7 @@ class ProxyFetcher {
             const nextUrl = new URL(locationValue, target).toString();
             response.resume();
             finalize(() =>
-              resolve(
-                this.requestHtml(nextUrl, redirectCount + 1, nextRequest)
-              )
+              resolve(this.requestHtml(nextUrl, redirectCount + 1, nextRequest))
             );
             return;
           }
@@ -506,8 +515,9 @@ class ProxyFetcher {
             response.resume();
             finalize(() =>
               reject({
-                code: "payload_too_large",
+                code: "payload_too_large(maxHtmlBytes)",
                 message: "Response too large",
+                size: contentLength,
               })
             );
             return;
@@ -522,8 +532,9 @@ class ProxyFetcher {
             if (size > this.config.maxHtmlBytes) {
               finalize(() =>
                 reject({
-                  code: "payload_too_large",
+                  code: "payload_too_large(maxHtmlBytes)",
                   message: "Response too large",
+                  size,
                 })
               );
               request.destroy();
@@ -583,6 +594,17 @@ class ProxyFetcher {
   async requestStream(url, redirectCount, options) {
     const target = new URL(url);
     const client = target.protocol === "https:" ? https : http;
+    const hasBody =
+      options.method &&
+      options.body !== undefined &&
+      options.body !== null &&
+      options.method !== "GET" &&
+      options.method !== "HEAD";
+    const bodyBuffer = hasBody
+      ? Buffer.isBuffer(options.body)
+        ? options.body
+        : Buffer.from(options.body)
+      : null;
 
     return new Promise((resolve, reject) => {
       let settled = false;
@@ -604,6 +626,13 @@ class ProxyFetcher {
             Accept: options.accept ?? "*/*",
             "Accept-Language": "en-US,en;q=0.9",
             "Accept-Encoding": "identity",
+            ...(hasBody
+              ? {
+                  "Content-Type":
+                    options.contentType ?? "application/octet-stream",
+                  "Content-Length": bodyBuffer ? bodyBuffer.length : 0,
+                }
+              : {}),
             ...(options.headers ?? {}),
           },
         },
@@ -628,9 +657,7 @@ class ProxyFetcher {
             const nextUrl = new URL(locationValue, target).toString();
             response.resume();
             finalize(() =>
-              resolve(
-                this.requestStream(nextUrl, redirectCount + 1, options)
-              )
+              resolve(this.requestStream(nextUrl, redirectCount + 1, options))
             );
             return;
           }
@@ -646,6 +673,7 @@ class ProxyFetcher {
               reject({
                 code: "payload_too_large",
                 message: "Response too large",
+                size: contentLength,
               })
             );
             return;
@@ -678,6 +706,10 @@ class ProxyFetcher {
           })
         );
       });
+
+      if (hasBody && bodyBuffer) {
+        request.write(bodyBuffer);
+      }
 
       request.end();
     });
@@ -807,6 +839,31 @@ class HtmlRewriter {
     });
   }
 
+  rewriteCss(css, context) {
+    if (!css) return css;
+    const urlRe = /url\(([^)]+)\)/gi;
+    return css.replace(urlRe, (match, rawValue) => {
+      const token = String(rawValue ?? "").trim();
+      if (!token) return match;
+      const unquoted = token.replace(/^['"]|['"]$/g, "");
+      if (!unquoted) return match;
+      if (/^(data|javascript|blob|about):/i.test(unquoted)) {
+        return match;
+      }
+      const resolved = this.resolveTargetUrl(unquoted, context);
+      if (!resolved) return match;
+      const next = this.buildProxyUrl("resource", resolved, context);
+      if (!next) return match;
+      const quote =
+        token.startsWith('"') || token.endsWith('"')
+          ? '"'
+          : token.startsWith("'") || token.endsWith("'")
+          ? "'"
+          : "";
+      return `url(${quote}${next}${quote})`;
+    });
+  }
+
   rewriteAttribute(node, attribute, context, type) {
     const raw = String(node.attr(attribute) ?? "").trim();
     if (!raw) return;
@@ -864,7 +921,9 @@ class HtmlRewriter {
       params.set("cache", "0");
     }
     const query = params.toString();
-    const base = `${context.proxyBase}/${type === "page" ? "p" : "r"}/${encoded}`;
+    const base = `${context.proxyBase}/${
+      type === "page" ? "p" : "r"
+    }/${encoded}`;
     return query ? `${base}?${query}` : base;
   }
 
@@ -881,7 +940,10 @@ class HtmlRewriter {
   buildScript(context) {
     const baseValue = JSON.stringify(context.baseUrl);
     const prefixValue = JSON.stringify(`${context.proxyBase}/p/`);
-    return `<script>(function(){var BASE=${baseValue};var PAGE_PREFIX=${prefixValue};var decodeToken=function(token){try{var clean=String(token||"").replace(/-/g,"+").replace(/_/g,"/");if(!clean){return null;}var pad=clean.length%4;if(pad){clean=clean+"=".repeat(4-pad);}var raw=atob(clean);try{return decodeURIComponent(Array.prototype.map.call(raw,function(char){return "%"+("00"+char.charCodeAt(0).toString(16)).slice(-2);}).join(""));}catch(e){return raw;}}catch(e){return null;}};var decodeProxy=function(value){if(!value||!value.startsWith(PAGE_PREFIX)){return null;}var token=value.slice(PAGE_PREFIX.length);var q=token.indexOf("?");if(q>=0){token=token.slice(0,q);}var h=token.indexOf("#");if(h>=0){token=token.slice(0,h);}return decodeToken(token);};var normalize=function(value){if(!value){return null;}if(value.startsWith("#")){return null;}var decoded=decodeProxy(value);if(decoded){return decoded;}try{return new URL(value,BASE).toString();}catch(e){return null;}};var send=function(payload){try{window.parent&&window.parent.postMessage(payload,"*");}catch(e){}};var sendNavigate=function(url,options){if(!url){return;}var payload={type:"ps_phone_proxy_navigate",url:url};if(options&&options.method){payload.method=options.method;}if(options&&options.body){payload.body=options.body;}if(options&&options.contentType){payload.contentType=options.contentType;}send(payload);};var sendTitle=function(){var title=document.title||"";if(!title){return;}send({type:"ps_phone_proxy_title",title:title,url:BASE});};document.addEventListener("click",function(event){var target=event.target;var anchor=target&&target.closest?target.closest("a[href]"):null;if(!anchor){return;}var href=anchor.getAttribute("href");if(!href){return;}var url=normalize(href);if(!url){return;}if(!(url.startsWith("http://")||url.startsWith("https://"))){return;}event.preventDefault();sendNavigate(url);},true);document.addEventListener("submit",function(event){var form=event.target;try{if(!(form instanceof HTMLFormElement)){return;}}catch(e){return;}var method=(form.getAttribute("method")||"get").toLowerCase();var action=form.getAttribute("action")||BASE;var url=normalize(action)||BASE;if(method==="get"){var params="";try{params=new URLSearchParams(new FormData(form)).toString();}catch(e){params="";}var next=params?url+(url.indexOf("?")>-1?"&":"?")+params:url;event.preventDefault();sendNavigate(next,{method:"GET"});return;}if(method==="post"){var enctype=(form.getAttribute("enctype")||"application/x-www-form-urlencoded").toLowerCase();if(enctype.indexOf("multipart/form-data")>=0){return;}var formData;try{formData=new FormData(form);}catch(e){return;}var hasFile=false;formData.forEach(function(value){try{if(value instanceof File||value instanceof Blob){hasFile=true;}}catch(e){}});if(hasFile){return;}var params=new URLSearchParams();formData.forEach(function(value,key){params.append(key,String(value));});var body=params.toString();event.preventDefault();sendNavigate(url,{method:"POST",body:body,contentType:"application/x-www-form-urlencoded; charset=UTF-8"});}},true);if(document.readyState==="complete"||document.readyState==="interactive"){sendTitle();}else{document.addEventListener("DOMContentLoaded",sendTitle);}try{var titleNode=document.querySelector("title");if(titleNode&&window.MutationObserver){var observer=new MutationObserver(function(){sendTitle();});observer.observe(titleNode,{childList:true});}}catch(e){}})();</script>`;
+    const proxyBaseValue = JSON.stringify(context.proxyBase || "");
+    const sidValue = JSON.stringify(context.sid || "");
+    const allowCacheValue = context.allowCache !== false ? "true" : "false";
+    return `<script>(function(){var BASE=${baseValue};var PAGE_PREFIX=${prefixValue};var PROXY_BASE=${proxyBaseValue};var SID=${sidValue};var ALLOW_CACHE=${allowCacheValue};var encodeToken=function(value){try{var raw=String(value||"");if(!raw){return"";}if(typeof TextEncoder!=="undefined"){var bytes=new TextEncoder().encode(raw);var binary="";bytes.forEach(function(byte){binary+=String.fromCharCode(byte);});return btoa(binary).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");}return btoa(raw).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");}catch(e){return"";}};var decodeToken=function(token){try{var clean=String(token||"").replace(/-/g,"+").replace(/_/g,"/");if(!clean){return null;}var pad=clean.length%4;if(pad){clean=clean+"=".repeat(4-pad);}var raw=atob(clean);try{return decodeURIComponent(Array.prototype.map.call(raw,function(char){return "%"+("00"+char.charCodeAt(0).toString(16)).slice(-2);}).join(""));}catch(e){return raw;}}catch(e){return null;}};var buildProxyUrl=function(type,url){if(!PROXY_BASE){return null;}var encoded=encodeToken(url);if(!encoded){return null;}var query=[];if(SID){query.push("sid="+encodeURIComponent(SID));}if(!ALLOW_CACHE){query.push("cache=0");}var suffix=query.length?"?"+query.join("&"):"";return PROXY_BASE+"/"+(type==="page"?"p":"r")+"/"+encoded+suffix;};var decodeProxy=function(value){if(!value||!value.startsWith(PAGE_PREFIX)){return null;}var token=value.slice(PAGE_PREFIX.length);var q=token.indexOf("?");if(q>=0){token=token.slice(0,q);}var h=token.indexOf("#");if(h>=0){token=token.slice(0,h);}return decodeToken(token);};var normalize=function(value){if(!value){return null;}if(value.startsWith("#")){return null;}var decoded=decodeProxy(value);if(decoded){return decoded;}try{return new URL(value,BASE).toString();}catch(e){return null;}};var PROXY_ORIGIN=function(){try{return new URL(PROXY_BASE).origin;}catch(e){return"";}}();var PROXY_PATHNAME=function(){try{return new URL(PROXY_BASE).pathname.replace(/\\/$/,"");}catch(e){return"";}}();var stripProxyPath=function(path){if(!PROXY_PATHNAME){return path;}return path.indexOf(PROXY_PATHNAME)===0?path.slice(PROXY_PATHNAME.length)||"/":path;};var shouldProxy=function(url){if(!url||!PROXY_BASE){return null;}var resolved=null;try{var parsed=new URL(url,BASE);var isProxyOrigin=PROXY_ORIGIN&&parsed.origin===PROXY_ORIGIN;if(isProxyOrigin){var pathOnly=stripProxyPath(parsed.pathname);if(pathOnly.indexOf("/p/")===0||pathOnly.indexOf("/r/")===0){return null;}resolved=new URL(pathOnly+parsed.search+parsed.hash,BASE).toString();}else{resolved=normalize(url);}}catch(e){resolved=normalize(url);}if(!resolved){return null;}if(!(resolved.startsWith("http://")||resolved.startsWith("https://"))){return null;}if(PROXY_BASE&&resolved.indexOf(PROXY_BASE)===0){return null;}return buildProxyUrl("resource",resolved);};var send=function(payload){try{window.parent&&window.parent.postMessage(payload,"*");}catch(e){}};var sendNavigate=function(url,options){if(!url){return;}var payload={type:"ps_phone_proxy_navigate",url:url};if(options&&options.method){payload.method=options.method;}if(options&&options.body){payload.body=options.body;}if(options&&options.contentType){payload.contentType=options.contentType;}send(payload);};var sendTitle=function(){var title=document.title||"";if(!title){return;}send({type:"ps_phone_proxy_title",title:title,url:BASE});};document.addEventListener("click",function(event){var target=event.target;var anchor=target&&target.closest?target.closest("a[href]"):null;if(!anchor){return;}var href=anchor.getAttribute("href");if(!href){return;}var url=normalize(href);if(!url){return;}if(!(url.startsWith("http://")||url.startsWith("https://"))){return;}event.preventDefault();sendNavigate(url);},true);document.addEventListener("submit",function(event){var form=event.target;try{if(!(form instanceof HTMLFormElement)){return;}}catch(e){return;}var method=(form.getAttribute("method")||"get").toLowerCase();var action=form.getAttribute("action")||BASE;var url=normalize(action)||BASE;if(method==="get"){var params="";try{params=new URLSearchParams(new FormData(form)).toString();}catch(e){params="";}var next=params?url+(url.indexOf("?")>-1?"&":"?")+params:url;event.preventDefault();sendNavigate(next,{method:"GET"});return;}if(method==="post"){var enctype=(form.getAttribute("enctype")||"application/x-www-form-urlencoded").toLowerCase();if(enctype.indexOf("multipart/form-data")>=0){return;}var formData;try{formData=new FormData(form);}catch(e){return;}var hasFile=false;formData.forEach(function(value){try{if(value instanceof File||value instanceof Blob){hasFile=true;}}catch(e){}});if(hasFile){return;}var params=new URLSearchParams();formData.forEach(function(value,key){params.append(key,String(value));});var body=params.toString();event.preventDefault();sendNavigate(url,{method:"POST",body:body,contentType:"application/x-www-form-urlencoded; charset=UTF-8"});}},true);if(typeof fetch==="function"){var originalFetch=fetch;window.fetch=function(input,init){try{var url=typeof input==="string"?input:input&&input.url;if(url){var proxied=shouldProxy(url);if(proxied){if(typeof Request!=="undefined"&&input instanceof Request){var clone=input.clone();var nextReq=new Request(proxied,{method:clone.method,headers:clone.headers,body:clone.body,mode:clone.mode,credentials:clone.credentials,cache:clone.cache,redirect:clone.redirect,referrer:clone.referrer,referrerPolicy:clone.referrerPolicy,integrity:clone.integrity,keepalive:clone.keepalive,signal:clone.signal});return originalFetch(nextReq,init);}return originalFetch(proxied,init);}}}catch(e){}return originalFetch(input,init);};}if(typeof XMLHttpRequest!=="undefined"&&XMLHttpRequest.prototype&&XMLHttpRequest.prototype.open){var originalOpen=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(method,url,async,user,password){try{var proxied=shouldProxy(url);if(proxied){arguments[1]=proxied;}}catch(e){}return originalOpen.apply(this,arguments);};}if(document.readyState==="complete"||document.readyState==="interactive"){sendTitle();}else{document.addEventListener("DOMContentLoaded",sendTitle);}try{var titleNode=document.querySelector("title");if(titleNode&&window.MutationObserver){var observer=new MutationObserver(function(){sendTitle();});observer.observe(titleNode,{childList:true});}}catch(e){}})();</script>`;
   }
 }
 
@@ -935,6 +997,40 @@ const readRequestBody = async (req, maxBytes) =>
       resolve(Buffer.concat(chunks).toString("utf8"));
     });
     req.on("error", (error) => reject(error));
+  });
+const readRequestBuffer = async (req, maxBytes) =>
+  new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        reject({ code: "payload_too_large", message: "Body too large" });
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      resolve(Buffer.concat(chunks));
+    });
+    req.on("error", (error) => reject(error));
+  });
+const readStreamBuffer = async (stream, maxBytes) =>
+  new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    stream.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        reject({ code: "payload_too_large", message: "Body too large" });
+        stream.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    stream.on("end", () => resolve(Buffer.concat(chunks)));
+    stream.on("error", (error) => reject(error));
   });
 class ProxyServer {
   constructor(config, cache, cookieJar, fetcher, rewriter) {
@@ -1018,7 +1114,10 @@ class ProxyServer {
       return;
     }
 
-    if (parsedTarget.protocol !== "http:" && parsedTarget.protocol !== "https:") {
+    if (
+      parsedTarget.protocol !== "http:" &&
+      parsedTarget.protocol !== "https:"
+    ) {
       this.sendError(res, 400, "Invalid url");
       return;
     }
@@ -1035,7 +1134,9 @@ class ProxyServer {
     const allowResponseCache = allowStorage && method === "GET";
 
     if (method === "POST") {
-      const contentType = String(req.headers["content-type"] ?? "").toLowerCase();
+      const contentType = String(
+        req.headers["content-type"] ?? ""
+      ).toLowerCase();
       if (
         contentType &&
         !contentType.startsWith("application/x-www-form-urlencoded") &&
@@ -1046,9 +1147,7 @@ class ProxyServer {
       }
     }
 
-    const cacheKey = allowResponseCache
-      ? `${sid}:${hashUrl(targetUrl)}`
-      : null;
+    const cacheKey = allowResponseCache ? `${sid}:${hashUrl(targetUrl)}` : null;
 
     if (cacheKey) {
       const cached = await this.cache.get(cacheKey);
@@ -1125,7 +1224,16 @@ class ProxyServer {
 
   async handleProxyResource(req, res, encoded, searchParams) {
     const method = String(req.method ?? "GET").toUpperCase();
-    if (method !== "GET" && method !== "HEAD") {
+    const allowedMethods = new Set([
+      "GET",
+      "HEAD",
+      "POST",
+      "PUT",
+      "PATCH",
+      "DELETE",
+      "OPTIONS",
+    ]);
+    if (!allowedMethods.has(method)) {
       this.sendError(res, 405, "Method not allowed");
       return;
     }
@@ -1145,7 +1253,10 @@ class ProxyServer {
       return;
     }
 
-    if (parsedTarget.protocol !== "http:" && parsedTarget.protocol !== "https:") {
+    if (
+      parsedTarget.protocol !== "http:" &&
+      parsedTarget.protocol !== "https:"
+    ) {
       this.sendError(res, 400, "Invalid url");
       return;
     }
@@ -1160,13 +1271,27 @@ class ProxyServer {
     const allowCache = searchParams.get("cache") !== "0";
     const allowStorage = allowCache && Boolean(sid);
 
+    const hasBody = method !== "GET" && method !== "HEAD";
+    let bodyBuffer = null;
+    let contentType = undefined;
+    if (hasBody) {
+      try {
+        bodyBuffer = await readRequestBuffer(req, this.config.maxBodyBytes);
+      } catch (error) {
+        logWarn("Proxy resource body read failed", error);
+        this.sendError(res, 413, "Body too large");
+        return;
+      }
+      contentType = String(req.headers["content-type"] ?? "").trim();
+    }
+
     const cookieEntries = allowStorage ? await this.cookieJar.getJar(sid) : [];
     const cookieHeader = allowStorage
       ? this.cookieJar.buildCookieHeader(parsedTarget, cookieEntries)
       : null;
 
     const rangeHeader = req.headers["range"];
-    const allowRange = Boolean(rangeHeader);
+    const allowRange = !hasBody && Boolean(rangeHeader);
 
     try {
       const result = await this.fetcher.fetchStream(targetUrl, {
@@ -1174,7 +1299,9 @@ class ProxyServer {
         headers: {
           ...(cookieHeader ? { Cookie: cookieHeader } : {}),
           ...(rangeHeader ? { Range: rangeHeader } : {}),
-          ...(req.headers["if-range"] ? { "If-Range": req.headers["if-range"] } : {}),
+          ...(req.headers["if-range"]
+            ? { "If-Range": req.headers["if-range"] }
+            : {}),
           ...(req.headers["if-modified-since"]
             ? { "If-Modified-Since": req.headers["if-modified-since"] }
             : {}),
@@ -1183,6 +1310,8 @@ class ProxyServer {
             : {}),
         },
         accept: req.headers["accept"],
+        contentType,
+        body: hasBody ? bodyBuffer : undefined,
         allowRange,
       });
 
@@ -1196,6 +1325,37 @@ class ProxyServer {
       }
 
       const headers = filterResourceHeaders(result.response.headers);
+      const contentType = String(
+        result.response.headers["content-type"] ?? ""
+      ).toLowerCase();
+      const isCss = contentType.includes("text/css");
+
+      if (isCss) {
+        try {
+          const buffer = await readStreamBuffer(
+            result.response,
+            this.config.maxResourceBytes
+          );
+          const rewritten = this.rewriter.rewriteCss(buffer.toString("utf8"), {
+            baseUrl: result.finalUrl,
+            proxyBase: this.getPublicBaseUrl(req),
+            sid: allowStorage ? sid : null,
+            allowCache,
+          });
+          delete headers["content-encoding"];
+          headers["content-length"] = Buffer.byteLength(
+            rewritten,
+            "utf8"
+          ).toString();
+          res.writeHead(result.response.statusCode ?? 200, headers);
+          res.end(rewritten, "utf8");
+        } catch (error) {
+          logWarn("Proxy CSS rewrite failed", error);
+          this.sendError(res, 502, "Proxy error");
+        }
+        return;
+      }
+
       res.writeHead(result.response.statusCode ?? 200, headers);
       await pipelineAsync(result.response, res);
     } catch (error) {
@@ -1215,16 +1375,34 @@ class ProxyServer {
     const host = String(
       req.headers["x-forwarded-host"] ?? req.headers.host ?? ""
     ).split(",")[0];
-    const proto = String(req.headers["x-forwarded-proto"] ?? "http").split(",")[0];
+    const proto = String(req.headers["x-forwarded-proto"] ?? "http").split(
+      ","
+    )[0];
     if (!host) return "";
     const base = `${proto}://${host}`;
     return this.config.basePath ? `${base}${this.config.basePath}` : base;
   }
 
   sendError(res, status, message) {
-    res.statusCode = status;
-    res.setHeader("Content-Type", "text/plain; charset=utf-8");
-    res.end(String(message ?? "Proxy error"));
+    if (res.headersSent) {
+      logWarn("sendError skipped; headers already sent", { status, message });
+      if (!res.writableEnded) {
+        res.end();
+      }
+      return;
+    }
+    try {
+      res.statusCode = status;
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      res.end(String(message ?? "Proxy error"));
+    } catch (error) {
+      logError("sendError failed", error);
+      try {
+        res.end();
+      } catch {
+        // ignore
+      }
+    }
   }
 }
 
